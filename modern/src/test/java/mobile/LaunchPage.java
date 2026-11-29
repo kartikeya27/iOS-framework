@@ -11,7 +11,7 @@ record LaunchPage(AppiumDriver driver) {
     boolean isReady(String accessibilityId, boolean customApp) {
         By marker = customApp || !accessibilityId.isBlank()
             ? AppiumBy.accessibilityId(accessibilityId)
-            : AppiumBy.accessibilityId("General");
+            : AppiumBy.accessibilityId("Wi-Fi");
         return new WebDriverWait(driver, Duration.ofSeconds(30))
             .until(ExpectedConditions.visibilityOfElementLocated(marker)).isDisplayed();
     }
