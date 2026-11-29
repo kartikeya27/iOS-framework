@@ -69,7 +69,7 @@ jobs:
             model: iPhone 16 Pro
     env:
       CAPTURE_DEVICE_EVIDENCE: 'true'
-      RECORD_DEVICE_VIDEO: 'true'
+      RECORD_DEVICE_VIDEO: 'false'
       COMMERCE_FIXTURE: 'true'
       APP_READY_ID: login-title
       SIMULATOR_MODEL: ${{ matrix.model }}
@@ -96,7 +96,7 @@ jobs:
           xcodebuild -version
           UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys,os; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k,v in sorted(d.items(),reverse=True) if "iOS-18-" in k for x in v if x["name"]==os.environ["SIMULATOR_MODEL"]))')
           xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b
+          DEVICE_UDID="$UDID" python3 -c 'import os,subprocess; subprocess.run(["xcrun","simctl","bootstatus",os.environ["DEVICE_UDID"],"-b"],check=True,timeout=240)'
           echo "DEVICE_UDID=$UDID" >> "$GITHUB_ENV"
       - name: Build synthetic SwiftUI fixture
         working-directory: modern/native-ios

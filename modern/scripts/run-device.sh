@@ -10,6 +10,9 @@ record_pid=""
 mkdir -p target/device-evidence
 cleanup() {
   kill "$server_pid" 2>/dev/null || true
+  if [ "${CI:-}" = true ]; then
+    python3 -c 'import subprocess; subprocess.run(["xcrun","simctl","list","devices","booted","-j"], timeout=20)' > target/device-evidence/simulator-state.json 2>&1 || true
+  fi
   if [ -n "$record_pid" ]; then
     kill -INT "$record_pid" 2>/dev/null || true
     wait "$record_pid" 2>/dev/null || true
@@ -22,6 +25,10 @@ if [ "${CI:-}" = "true" ] && [ "${RECORD_DEVICE_VIDEO:-}" = "true" ] && [ "${COM
 fi
 for attempt in $(seq 1 60); do
   if curl --fail --silent "$APPIUM_URL/status" >/dev/null; then
+    if [ "${CI:-}" = true ]; then
+      python3 -c 'import os,subprocess; subprocess.run(["xcrun","simctl","bootstatus",os.environ["DEVICE_UDID"],"-b"],check=True,timeout=240)'
+      xcrun simctl spawn "$DEVICE_UDID" launchctl print system > target/device-evidence/simulator-launch-services.txt 2>&1 || true
+    fi
     mvn -B -Pdevice verify
     exit
   fi
