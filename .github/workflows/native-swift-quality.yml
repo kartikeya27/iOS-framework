@@ -27,7 +27,7 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
           set -o pipefail
           xcodebuild test -project CommerceQuality.xcodeproj -scheme CommerceQuality -destination "platform=iOS Simulator,id=$UDID" -parallel-testing-enabled NO -resultBundlePath NativeTests.xcresult CODE_SIGNING_ALLOWED=NO | tee xcodebuild.log
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: native-xcuitest-results
