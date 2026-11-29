@@ -101,8 +101,7 @@ jobs:
       - name: Build synthetic SwiftUI fixture
         working-directory: modern/native-ios
         run: |
-          command -v xcodegen >/dev/null || brew install xcodegen
-          xcodegen generate
+          bash ../scripts/generate-xcode-project.sh
           xcodebuild build -project CommerceQuality.xcodeproj -scheme CommerceQuality -sdk iphonesimulator -destination "platform=iOS Simulator,id=$DEVICE_UDID" -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO
           echo "APP_PATH=$PWD/DerivedData/Build/Products/Debug-iphonesimulator/CommerceQuality.app" >> "$GITHUB_ENV"
       - run: bash modern/scripts/run-device.sh
