@@ -18,6 +18,9 @@ public class SettingsJourneyTest {
             var wait = new WebDriverWait(session.driver, Duration.ofSeconds(30));
             try {
                 By entry = AppiumBy.accessibilityId("General");
+                if (session.driver.findElements(entry).stream().noneMatch(org.openqa.selenium.WebElement::isDisplayed)) {
+                    session.driver.executeScript("mobile: scroll", java.util.Map.of("direction", "down"));
+                }
                 wait.until(ExpectedConditions.elementToBeClickable(entry)).click();
                 By next = AppiumBy.accessibilityId("About");
                 assertTrue(wait.until(ExpectedConditions.visibilityOfElementLocated(next)).isDisplayed());
