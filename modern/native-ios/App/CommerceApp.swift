@@ -15,7 +15,8 @@ struct CommerceScreen: View {
     @State private var invalid = false
     @State private var quantity = 0
     @State private var ordered = false
-    @FocusState private var editing: Bool
+    private enum Field: Hashable { case username, password }
+    @FocusState private var editing: Field?
 
     var body: some View {
         ScrollView {
@@ -47,12 +48,13 @@ struct CommerceScreen: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .accessibilityIdentifier("username")
-                        .focused($editing)
+                        .focused($editing, equals: .username)
                     SecureField("Password", text: $password)
                         .textFieldStyle(.roundedBorder)
                         .accessibilityIdentifier("password")
+                        .focused($editing, equals: .password)
                     Button("Sign in") {
-                        editing = false
+                        editing = nil
                         signedIn = username == "demo" && password == "demo"
                         invalid = !signedIn
                     }
