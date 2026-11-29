@@ -19,9 +19,66 @@ jobs:
           cache: maven
           cache-dependency-path: modern/pom.xml
       - run: mvn -B -f modern/pom.xml verify
+      - name: Generate Allure report
+        if: always()
+        run: npx --yes allure-commandline@2.29.0 generate modern/target/allure-results --clean -o modern/target/allure-report
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: ios-test-results
-          path: modern/target/surefire-reports/
+          path: |
+            modern/target/surefire-reports/
+            modern/target/allure-results/
+            modern/target/allure-report/
           if-no-files-found: warn
+
+  device:
+    needs: framework-tests
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    timeout-minutes: 35
+    env:
+      CAPTURE_DEVICE_EVIDENCE: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: modern/pom.xml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Appium and platform driver
+        run: |
+          npm install -g appium@3
+          appium driver install xcuitest@10.6.0
+          appium --version
+          appium driver list --installed
+      - name: Boot available iPhone simulator
+        run: |
+          xcodebuild -version
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k,v in sorted(d.items(),reverse=True) if "iOS" in k for x in v if x["name"].startswith("iPhone")))')
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          echo "DEVICE_UDID=$UDID" >> "$GITHUB_ENV"
+      - run: bash modern/scripts/run-device.sh
+      - name: Generate Allure device report
+        if: always()
+        run: |
+          if [ -d modern/target/allure-results ]; then
+            npx --yes allure-commandline@2.29.0 generate modern/target/allure-results --clean -o modern/target/allure-report
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-device-evidence
+          path: |
+            modern/target/surefire-reports/
+            modern/target/allure-results/
+            modern/target/allure-report/
+            modern/target/device-evidence/
+            modern/appium-ci.log
+          if-no-files-found: warn
+          retention-days: 7
