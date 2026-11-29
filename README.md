@@ -42,3 +42,29 @@ Dependency versions are deliberately pinned to a compatible Appium Java client a
 ## Quality evidence
 
 The default build includes five configuration tests. Device mode adds launch and system Settings navigation tests (English-language device). Allure raw results and generated HTML reports are uploaded by CI alongside Surefire reports. Set `CAPTURE_DEVICE_EVIDENCE=true` only for authorized synthetic devices to enable screenshot collection; it is disabled locally by default. CI uses a clean emulator or simulator and retains device evidence for seven days. The server log may contain synthetic device metadata. The device workflow is not a guarantee of success until its run passes.
+
+## Phase 3: device coverage and reliability
+
+The native SwiftUI commerce fixture is under `modern/native-ios/`. Install Xcode 16.4+ and XcodeGen (`brew install xcodegen`), then:
+
+```bash
+cd modern/native-ios
+xcodegen generate
+open CommerceQuality.xcodeproj
+```
+
+Select an iOS 17+ simulator and run the CommerceQuality scheme tests (Cmd-U). Native XCTest covers invalid login, cart quantity and checkout, session reset, accessibility descriptions and launch performance measurement. CI also builds this fixture and runs Appium commerce tests on iPhone 16 and 16 Pro simulators. No real payments, accounts or backend are involved.
+Settings navigation remains available for local system-app runs; it is skipped in commerce-fixture CI.
+
+CI uploads device-specific reports and optional screen recordings from disposable synthetic test devices. Android recordings are limited to the initial 180 seconds; iOS recordings span the Appium script when supported. Recording is best effort and does not replace test results.
+
+### Historical reliability
+
+```bash
+python3 -m unittest discover -s modern/scripts -p 'test_*.py'
+python3 modern/scripts/history.py modern/history-input --output modern/history-summary.json
+```
+
+Place retained JUnit reports in `modern/history-input/<device>/<run-id>/`. Mixed pass/fail outcomes across distinct runs of the same device are flagged as **candidates**, not proof of flakiness (code changes can cause mixed results). A manual GitHub workflow collects recent retained device artifacts after the workflow is available on the default branch. Native XCTest result bundles are not included in this JUnit-based analyzer.
+
+The dependency review workflow checks newly introduced dependencies for high/critical vulnerabilities using GitHub's dependency graph. It is not a full legacy dependency or secret audit. External device farms, LLM integration and historical proprietary regression parity are not claimed.
