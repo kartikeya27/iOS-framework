@@ -1,3 +1,97 @@
-This maven ant based project to run it from command line normally we can do
-ant clean compile and then ant run will run it frm command line.
-We can also run it from IntelliJ.Right click on tesng.xml and then run command.
+# iOS Mobile Quality Framework
+
+A Java 21 / Appium / TestNG automation project for iOS, using the XCUITest driver and W3C capabilities. The historical framework remains in the repository root; the independently buildable modernization is in `modern/`. It does not use the legacy internal services package or application binaries.
+
+## Build and configuration tests
+
+```bash
+mvn -f modern/pom.xml verify
+```
+
+Requires JDK 21 and Maven 3.9+. The default build compiles device tests but executes only configuration tests. GitHub Actions uploads Surefire reports. Device tests are opt-in locally. Pull requests and manual workflows also schedule an isolated device job; inspect its result before treating it as verified.
+
+## Device smoke test
+
+Install a compatible Appium 3 release, Node.js 22.12+ and the XCUITest driver. Install Xcode on macOS, boot an English-language iOS simulator, and obtain its UDID with xcrun simctl list devices booted.
+
+```bash
+npm install -g appium@3
+appium driver install xcuitest@10.6.0
+appium
+```
+
+In another terminal:
+
+```bash
+export DEVICE_UDID='<device-udid>'
+mvn -f modern/pom.xml -Pdevice verify
+```
+
+By default this opens system Settings and checks a visible marker. For an authorized demo app, set APP_PATH to its simulator .app path on the Appium host and APP_READY_ID to a known accessibility identifier. APPIUM_URL and DEVICE_NAME are optional.
+
+## Design and scope
+
+- Validated environment configuration, typed driver options, explicit waits and automatic session cleanup.
+- Independent configuration tests plus an opt-in device smoke test.
+- CI compilation and test artifacts; no embedded credentials.
+- Historical commerce cases are not migrated yet. Parallel sessions, device farms, broader commerce regression coverage and native platform tests are follow-up work.
+- Run only on authorized test devices. Do not reuse historical proprietary apps or credentials.
+
+Dependency versions are deliberately pinned to a compatible Appium Java client and Selenium pair.
+
+## Quality evidence
+
+The default build includes five configuration tests. Device mode adds launch and system Settings navigation tests (English-language device). Allure raw results and generated HTML reports are uploaded by CI alongside Surefire reports. Set `CAPTURE_DEVICE_EVIDENCE=true` only for authorized synthetic devices to enable screenshot collection; it is disabled locally by default. CI uses a clean emulator or simulator and retains device evidence for seven days. The server log may contain synthetic device metadata. The device workflow is not a guarantee of success until its run passes.
+
+## Phase 3: device coverage and reliability
+
+The native SwiftUI commerce fixture is under `modern/native-ios/`. Install Xcode 16.4+ and XcodeGen (`brew install xcodegen`), then:
+
+```bash
+cd modern/native-ios
+xcodegen generate
+open CommerceQuality.xcodeproj
+```
+
+Select an iOS 17+ simulator and run the CommerceQuality scheme tests (Cmd-U). Native XCTest covers invalid login, cart quantity and checkout, session reset, accessibility descriptions and launch performance measurement. CI also builds this fixture and runs Appium commerce tests on iPhone 16 and 16 Pro simulators. No real payments, accounts or backend are involved.
+Settings navigation remains available for local system-app runs; it is skipped in commerce-fixture CI.
+
+CI uploads device-specific reports and optional screen recordings from disposable synthetic test devices. Android recordings are limited to the initial 180 seconds; iOS recordings span the Appium script when supported. Recording is best effort and does not replace test results.
+
+### Historical reliability
+
+```bash
+python3 -m unittest discover -s modern/scripts -p 'test_*.py'
+python3 modern/scripts/history.py modern/history-input --output modern/history-summary.json
+```
+
+Place retained JUnit reports in `modern/history-input/<device>/<run-id>/`. Mixed pass/fail outcomes across distinct runs of the same device are flagged as **candidates**, not proof of flakiness (code changes can cause mixed results). A manual GitHub workflow collects recent retained device artifacts after the workflow is available on the default branch. Native XCTest result bundles are not included in this JUnit-based analyzer.
+
+The independent vulnerability workflow resolves the modern Maven application and test dependency graph and queries the OSV database for known vulnerabilities. It fails if findings exist or the inventory/query cannot be verified, and uploads a JSON report. It does not require GitHub dependency graph settings. Build plugins, historical code and secrets are outside this scan. External device farms, LLM integration and historical proprietary regression parity are not claimed.
+
+## Phase 4: evidence-based quality intelligence
+
+The Python quality toolkit analyzes only aggregate JUnit-derived outcome counts. By default it produces deterministic hypotheses and recommended next checks. An optional local Ollama model adds unverified suggestions; raw logs, screenshots, credentials and test names are not sent. Output is advisory and never executes commands, modifies tests or overrides CI results.
+
+```bash
+python3 -m unittest discover -s modern/scripts -p 'test_*.py'
+python3 modern/scripts/triage.py modern/target/surefire-reports --output modern/quality-summary.json
+python3 modern/scripts/quality_ai.py modern/quality-summary.json --output modern/quality-analysis.json
+```
+
+For optional local inference, install Ollama from https://ollama.com/download, start its local service (127.0.0.1:11434), and install a small model such as `qwen2.5:3b`. Then:
+
+```bash
+ollama pull qwen2.5:3b
+python3 modern/scripts/quality_ai.py modern/quality-summary.json --model qwen2.5:3b --output modern/quality-analysis.json
+```
+
+A model is invoked only when valid evidence contains failures; malformed or unavailable model responses retain deterministic results. Aggregate counts cannot establish exact root causes. CI runs without the model or any API key.
+
+### Change-aware regression recommendations
+
+```bash
+python3 modern/scripts/regression_plan.py --platform ios --base HEAD~1 --head HEAD --output modern/regression-plan.json
+```
+
+Optionally add `--history modern/history-summary.json` for historical mixed-outcome evidence. Unknown paths or build changes trigger full regression recommendations. The planner is advisory only and does not alter CI execution. Pull request CI publishes the plan, structured analysis, and underlying summary. Real Ollama execution requires a local installed model; CI tests its interface using a mock.

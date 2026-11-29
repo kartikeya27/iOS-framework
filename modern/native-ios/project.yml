@@ -1,0 +1,38 @@
+name: CommerceQuality
+options:
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    GENERATE_INFOPLIST_FILE: YES
+    SWIFT_VERSION: "5.0"
+    CODE_SIGNING_ALLOWED: NO
+targets:
+  CommerceQuality:
+    type: application
+    platform: iOS
+    sources: [App]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.kartikeya27.commercequality
+        SWIFT_VERSION: "6.0"
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+  CommerceQualityUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: CommerceQuality
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.kartikeya27.commercequality.uitests
+        TEST_TARGET_NAME: CommerceQuality
+schemes:
+  CommerceQuality:
+    build:
+      targets:
+        CommerceQuality: all
+        CommerceQualityUITests: [test]
+    test:
+      targets:
+        - CommerceQualityUITests

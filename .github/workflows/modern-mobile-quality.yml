@@ -1,0 +1,133 @@
+name: Modern iOS quality checks
+on:
+  pull_request:
+    paths: ['modern/**', '.github/workflows/modern-mobile-quality.yml']
+  push:
+    paths: ['modern/**', '.github/workflows/modern-mobile-quality.yml']
+  workflow_dispatch:
+concurrency:
+  group: modern-quality-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  framework-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: modern/pom.xml
+      - run: mvn -B -f modern/pom.xml verify
+      - name: Generate Allure report
+        if: always()
+        run: npx --yes allure-commandline@2.29.0 generate modern/target/allure-results --clean -o modern/target/allure-report
+      - name: Validate failure triage
+        run: python3 -m unittest discover -s modern/scripts -p 'test_*.py'
+      - name: Recommend regression suites (advisory)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 modern/scripts/regression_plan.py --platform ios --base "$BASE_SHA" --head "$HEAD_SHA" --output modern/regression-plan.json
+      - name: Summarize framework results
+        if: always()
+        run: python3 modern/scripts/triage.py modern/target/surefire-reports --output modern/quality-summary.json
+      - name: Analyze framework results
+        if: always()
+        run: python3 modern/scripts/quality_ai.py modern/quality-summary.json --output modern/quality-analysis.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-test-results
+          path: |
+            modern/quality-summary.json
+            modern/quality-analysis.json
+            modern/regression-plan.json
+            modern/target/surefire-reports/
+            modern/target/allure-results/
+            modern/target/allure-report/
+          if-no-files-found: warn
+
+  device:
+    needs: framework-tests
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-15
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: iphone16
+            model: iPhone 16
+          - device: iphone16pro
+            model: iPhone 16 Pro
+    env:
+      CAPTURE_DEVICE_EVIDENCE: 'true'
+      RECORD_DEVICE_VIDEO: 'true'
+      COMMERCE_FIXTURE: 'true'
+      APP_READY_ID: login-title
+      SIMULATOR_MODEL: ${{ matrix.model }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: modern/pom.xml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Appium and platform driver
+        run: |
+          npm install -g appium@3
+          appium driver install xcuitest@10.6.0
+          appium --version
+          appium driver list --installed
+      - name: Boot available iPhone simulator
+        run: |
+          sudo xcode-select -s /Applications/Xcode_16.4.app/Contents/Developer
+          xcodebuild -version
+          UDID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys,os; d=json.load(sys.stdin)["devices"]; print(next(x["udid"] for k,v in sorted(d.items(),reverse=True) if "iOS-18-" in k for x in v if x["name"]==os.environ["SIMULATOR_MODEL"]))')
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          echo "DEVICE_UDID=$UDID" >> "$GITHUB_ENV"
+      - name: Build synthetic SwiftUI fixture
+        working-directory: modern/native-ios
+        run: |
+          bash ../scripts/generate-xcode-project.sh
+          xcodebuild build -project CommerceQuality.xcodeproj -scheme CommerceQuality -sdk iphonesimulator -destination "platform=iOS Simulator,id=$DEVICE_UDID" -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO
+          echo "APP_PATH=$PWD/DerivedData/Build/Products/Debug-iphonesimulator/CommerceQuality.app" >> "$GITHUB_ENV"
+      - run: bash modern/scripts/run-device.sh
+      - name: Generate Allure device report
+        if: always()
+        run: |
+          if [ -d modern/target/allure-results ]; then
+            npx --yes allure-commandline@2.29.0 generate modern/target/allure-results --clean -o modern/target/allure-report
+          fi
+      - name: Summarize device results
+        if: always()
+        run: python3 modern/scripts/triage.py modern/target/surefire-reports --output modern/device-summary.json
+      - name: Analyze device results
+        if: always()
+        run: python3 modern/scripts/quality_ai.py modern/device-summary.json --output modern/device-analysis.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-device-evidence-${{ matrix.device }}
+          path: |
+            modern/target/surefire-reports/
+            modern/target/allure-results/
+            modern/target/allure-report/
+            modern/target/device-evidence/
+            modern/appium-ci.log
+            modern/device-summary.json
+            modern/device-analysis.json
+          if-no-files-found: warn
+          retention-days: 7
